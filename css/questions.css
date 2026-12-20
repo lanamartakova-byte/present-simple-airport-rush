@@ -1,6 +1,6 @@
 /* GAME 3: three physical travel stages, on the existing 1440 × 810 stage. */
 .questions-screen { position: absolute; inset: 0; overflow: hidden; color: #fff; background: #cbdce4; }
-.app-shell:has(.questions-screen) .toolbar, .app-shell:has(.gate-final-screen) .toolbar { top: -22px; }
+.app-shell[data-scene="questions"] .toolbar, .app-shell[data-scene="final"] .toolbar { top: -22px; }
 .questions-backdrop { position: absolute; inset: 0; background: url('../assets/images/airport_terminal.webp') center / 100% 100% no-repeat; transition: opacity 350ms ease; }
 .questions-screen[data-zone="exit"] .questions-backdrop { background-image: url('../assets/images/airport_exit.webp'); }
 .questions-screen[data-zone="boarding"] .questions-backdrop { background-image: url('../assets/images/airport_boarding_bg.webp'); }

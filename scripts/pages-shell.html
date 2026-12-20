@@ -5,43 +5,60 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AIRPORT RUSH - Don't Miss Your Flight!</title>
   <style>
-    html, body { width: 100%; height: 100%; overflow: hidden; }
-    body { margin: 0; display: grid; place-items: center; background: #e9edef; }
-    .loading-home { display: block; width: min(100vw, 177.77777778vh); aspect-ratio: 16 / 9; object-fit: cover; }
-    body > p { position: absolute; bottom: 16px; margin: 0 16px; padding: 12px; background: #fff; color: #172c35; font-family: Arial, Helvetica, sans-serif; }
+    html, body { width:100%; height:100%; overflow:hidden; }
+    body { margin:0; display:grid; place-items:center; background:#e9edef; }
+    #startup-status { position:fixed; bottom:16px; left:16px; right:16px; padding:12px; background:white; color:#172c35; font:18px Arial; }
   </style>
 </head>
 <body>
-<img class="loading-home" src="assets/images/airport_home.webp" width="1440" height="810" alt="" fetchpriority="high" loading="eager">
+<div id="startup-status" role="status">Loading Airport Rush… <button type="button" id="startup-retry" hidden>Retry</button></div>
 <script>
-(async function () {
-  // This stable shell is safe to cache: it never embeds a deployment version.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const manifestURL = new URL('release.json', location.href);
-      manifestURL.searchParams.set('check', Date.now() + '-' + Math.random().toString(36).slice(2));
-      const response = await fetch(manifestURL, { cache: 'no-store' });
-      if (!response.ok) throw new Error('Release unavailable');
-      const release = await response.json();
-      if (!/^[a-f0-9]{16}$/.test(release.version)) throw new Error('Invalid release');
-      const gameURL = new URL('game.html', location.href);
-      gameURL.searchParams.set('v', release.version);
-      const game = await fetch(gameURL);
-      if (!game.ok) throw new Error('Game unavailable');
-      const html = await game.text();
-      if (!html.includes('name="airport-build" content="' + release.version + '"')) throw new Error('Release still publishing');
-      // Keep the public URL, query/debug parameters and relative asset base intact.
-      document.open();
-      document.write(html);
-      document.close();
-      return;
-    } catch (_) {
-      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1000));
-    }
+(function () {
+  var status = document.getElementById('startup-status');
+  var button = document.getElementById('startup-retry');
+  var busy = false;
+  function failed() { busy = false; status.firstChild.nodeValue = 'The game could not load. Check your connection and retry. '; button.hidden = false; }
+  // ES5 feedback remains available if modern game features are unavailable.
+  if (!window.fetch || !window.Promise || !window.URL || !window.Map || !window.CSS || !CSS.supports('transform', 'scale(var(--scale))') || !Element.prototype.animate) {
+    status.firstChild.nodeValue = 'Please open this game in a current Chrome, Edge, Firefox or Safari browser. '; return;
   }
-  const message = document.createElement('p');
-  message.textContent = 'The game could not be loaded. Please reload to try again.';
-  document.body.append(message);
+  function read(url, json) {
+    return new Promise(function (resolve, reject) {
+      var controller = window.AbortController ? new AbortController() : null;
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return; done = true;
+        if (controller) controller.abort();
+        reject(new Error('Request timed out'));
+      }, 12000);
+      fetch(url, { cache: 'no-store', signal: controller ? controller.signal : undefined })
+        .then(function (response) { if (!response.ok) throw new Error('Unavailable'); return json ? response.json() : response.text(); })
+        .then(function (value) { if (!done) { done = true; clearTimeout(timer); resolve(value); } }, function (error) { if (!done) { done = true; clearTimeout(timer); reject(error); } });
+    });
+  }
+  function start() {
+    if (busy) return;
+    busy = true; button.hidden = true;
+    status.firstChild.nodeValue = 'Loading Airport Rush… ';
+    var attempt = 0;
+    function run() {
+      attempt++;
+      var manifest = new URL('release.json', location.href);
+      manifest.searchParams.set('check', Date.now());
+      read(manifest, true).then(function (release) {
+        if (!/^[a-f0-9]{16}$/.test(release.version)) throw new Error('Invalid release');
+        var path = release.entry || ('game.html?v=' + release.version);
+        if (release.entry && path !== 'releases/' + release.version + '/game.html') throw new Error('Invalid entry');
+        return read(new URL(path, location.href), false).then(function (html) {
+          if (html.indexOf('name="airport-build" content="' + release.version + '"') < 0) throw new Error('Release still publishing');
+          document.open(); document.write(html); document.close();
+        });
+      }).catch(function () { if (attempt < 3) setTimeout(run, 1000); else failed(); });
+    }
+    run();
+  }
+  button.onclick = start;
+  start();
 }());
 </script>
 </body>

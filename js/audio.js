@@ -70,7 +70,7 @@
   }
 
   function playEffect(name) {
-    if (!unlocked || state.sfx.muted || !state.sfx.volume || name === 'music' || !Object.hasOwn(app.data.sounds, name)) return;
+    if (!unlocked || state.sfx.muted || !state.sfx.volume || name === 'music' || !Object.prototype.hasOwnProperty.call(app.data.sounds, name)) return;
     if (effectContext && effectGain) {
       // Reuse decoded buffers; the context is resumed by real user gestures.
       if (!effectBuffers.has(name)) {

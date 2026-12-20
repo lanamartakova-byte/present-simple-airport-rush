@@ -1,6 +1,6 @@
 /* All presentation rules are scoped to SECURITY. Stage coordinates are 1440 × 810. */
 .security-screen { position: absolute; inset: 0; overflow: hidden; background: #edf2f4 url('../assets/images/airport_security.webp') center / 100% 100% no-repeat; }
-.app-shell:has(.security-screen) .toolbar { top: -22px; }
+.app-shell[data-scene="security"] .toolbar { top: -22px; }
 .security-question { position: absolute; top: 80px; left: 50%; width: 960px; aspect-ratio: 3 / 1; transform: translateX(-50%); color: #fff; }
 .security-question-art { display: block; width: 100%; height: 100%; object-fit: contain; }
 #security-sentence { position: absolute; inset: 34% 13% 38%; display: grid; place-items: center; padding: 8px 68px; text-align: center; font-size: 27px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
@@ -21,12 +21,12 @@
 .security-belt-motion { position: absolute; inset: 0; pointer-events: none; opacity: 0.14; clip-path: polygon(50% 62%, 64% 62%, 100% 87%, 100% 94%, 65% 88%); background: repeating-linear-gradient(174deg, transparent 0 18px, #cbd8df 19px 21px, transparent 22px 30px); animation: security-belt 900ms linear infinite; }
 .security-scan { position: absolute; left: 722px; top: 341px; width: 244px; height: 158px; pointer-events: none; opacity: 0; border: 2px solid #7deaff; background: repeating-linear-gradient(0deg, #4ed5ff12 0 9px, #96ecff55 10px 12px); box-shadow: inset 0 0 35px #43d6ff; }
 .security-scan.is-scanning { opacity: 1; animation: security-scan 400ms linear infinite; }
-.app-shell:has(.security-screen) .security-collected { color: #a8ffca; border: 1px solid #76ffac; border-radius: 6px; background: #0a493eaa; animation: security-stamp 350ms ease-out; }
+.app-shell[data-scene="security"] .security-collected { color: #a8ffca; border: 1px solid #76ffac; border-radius: 6px; background: #0a493eaa; animation: security-stamp 350ms ease-out; }
 @keyframes security-belt { to { background-position: -20px -30px; } }
 @keyframes security-scan { 50% { filter: brightness(1.8); background-position: 0 24px; } }
 @keyframes security-shake { 25%, 75% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
 @keyframes security-stamp { from { transform: scale(1.35); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .security-belt-motion, .security-scan.is-scanning, .security-object.is-wrong, .app-shell:has(.security-screen) .security-collected { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .security-belt-motion, .security-scan.is-scanning, .security-object.is-wrong, .app-shell[data-scene="security"] .security-collected { animation: none; } }
 
 .security-object.is-duffel > img { width: 90%; margin-inline: auto; object-fit: contain; object-position: center bottom; }
 

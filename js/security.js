@@ -130,7 +130,12 @@
         options.append(button);
       });
       updateLives();
-      if (focus) options.querySelector('button').focus({ preventScroll: true });
+      lock(true);
+      app.resources.displayed(container.closest('.app-shell')).then(ok => {
+        if (!ok || disposed) return;
+        lock(false);
+        if (focus) options.querySelector('button').focus({ preventScroll: true });
+      });
     }
 
     function complete() {

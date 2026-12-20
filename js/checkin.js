@@ -124,7 +124,12 @@
         group.append(button);
       });
       updateLives();
-      if (focus) baggage.querySelector('button').focus({ preventScroll: true });
+      lock(true);
+      app.resources.displayed(container.closest('.app-shell')).then(ok => {
+        if (!ok || disposed) return;
+        lock(false);
+        if (focus) baggage.querySelector('button').focus({ preventScroll: true });
+      });
     }
 
     async function complete() {
@@ -137,7 +142,8 @@
       boardingPass.src = 'assets/images/boarding_pass.webp';
       boardingPass.alt = 'Boarding pass earned';
       // Decode before showing the reward so its visible pause includes the image.
-      try { await boardingPass.decode(); } catch (_) { /* Allow cached/fallback rendering. */ }
+      const rewardReady = await app.resources.guard(boardingPass, retry => app.resources.image(boardingPass, boardingPass.getAttribute('src'), retry), () => !disposed);
+      if (!rewardReady) return;
       if (disposed) return;
       const shell = container.closest('.app-shell');
       shell.append(boardingPass);

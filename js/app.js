@@ -1,5 +1,7 @@
 (function (app) {
   'use strict';
+  if (app.initialized) return;
+  app.initialized = true;
   const container = document.getElementById('screen');
   const shell = document.querySelector('.app-shell');
   const audioToggle = document.getElementById('audio-toggle');
@@ -25,112 +27,14 @@
     }
   });
   function fitViewport() {
-    const scale = Math.min(document.documentElement.clientWidth / 1440, document.documentElement.clientHeight / 810);
+    const width = document.documentElement.clientWidth || window.innerWidth;
+    const height = document.documentElement.clientHeight || window.innerHeight;
+    if (!(width > 0 && height > 0)) return;
+    const scale = Math.min(width / 1440, height / 810);
     shell.style.setProperty('--game-scale', scale);
   }
   window.addEventListener('resize', fitViewport);
   fitViewport();
-  // Use the same literal URLs as the scenes; the Pages build versions these too.
-  const sharedImages = [
-    'assets/images/question_panel.webp', 'assets/images/journey_hud.webp?v=51fb4c60a311',
-    'assets/images/heart.webp'
-  ];
-  const firstBaggage = [
-    'assets/images/suitcase_pink.webp', 'assets/images/backpack_green.webp',
-    'assets/images/duffel_purple.webp'
-  ];
-  const sceneImages = {
-    checkin: ['assets/images/airport_checkin.webp?v=1e3a3443dc14', 'assets/images/checkin_hud.webp', ...sharedImages, 'assets/images/answer_label.webp', ...firstBaggage],
-    security: ['assets/images/airport_security.webp', 'assets/images/security_hud.webp', ...sharedImages, 'assets/images/boarding_pass.webp', 'assets/images/security_tray.webp', 'assets/images/security_tray_one.webp', 'assets/images/security_tray_two.webp'],
-    questions: [
-      'assets/images/airport_terminal.webp', 'assets/images/gate_hu.webp',
-      ...sharedImages, 'assets/images/traveler_still.webp',
-      'assets/images/traveler_walking.gif', 'assets/images/boarding_pass.webp'
-    ],
-    final: ['assets/images/airport_terminal.webp', 'assets/images/suitcase.webp', 'assets/images/airplane.webp']
-  };
-  const laterBaggage = [
-    'assets/images/suitcase.webp', 'assets/images/suitcase_red.webp',
-    'assets/images/suitcase_yellow.webp', 'assets/images/backpack.webp',
-    'assets/images/backpack_brown.webp', 'assets/images/duffel_black_white.webp',
-    'assets/images/boarding_pass.webp'
-  ];
-  const laterImages = {
-    checkin: laterBaggage,
-    security: ['assets/images/security_tray_three.webp', 'assets/images/security_tray_four.webp', 'assets/images/security_tray_five.webp', 'assets/images/security_tray_six.webp', 'assets/images/security_tray_seven.webp'],
-    questions: [
-      'assets/images/airport_exit.webp', 'assets/images/traveler_still_forward.webp',
-      'assets/images/traveler_walking_forward.gif', 'assets/images/airport_shuttle.webp',
-      'assets/images/airport_shuttle_bus.webp', 'assets/images/airport_boarding_bg.webp'
-    ]
-  };
-  const imageLoads = new Map();
-  const readyScenes = new Set();
-  const imageQueue = [];
-  let activeImages = 0;
-  function pumpImages() {
-    while (activeImages < 3 && imageQueue.length) {
-      const entry = imageQueue.shift();
-      activeImages++;
-      const picture = entry.picture;
-      picture.onload = async function () {
-        try {
-          if (picture.decode) await picture.decode();
-          entry.resolve();
-        } catch (error) {
-          imageLoads.delete(entry.url);
-          entry.reject(error);
-        } finally {
-          activeImages--;
-          pumpImages();
-        }
-      };
-      picture.onerror = function () {
-        imageLoads.delete(entry.url);
-        entry.reject(new Error('Image unavailable: ' + entry.url));
-        activeImages--;
-        pumpImages();
-      };
-      picture.src = entry.url;
-    }
-  }
-  function preloadImage(url, urgent = false) {
-    let entry = imageLoads.get(url);
-    if (!entry) {
-      entry = { url, picture: new Image() };
-      entry.promise = new Promise((resolve, reject) => { entry.resolve = resolve; entry.reject = reject; });
-      imageLoads.set(url, entry);
-      imageQueue.push(entry);
-    }
-    if (urgent) {
-      const pending = imageQueue.indexOf(entry);
-      if (pending > 0) { imageQueue.splice(pending, 1); imageQueue.unshift(entry); }
-    }
-    pumpImages();
-    return entry.promise;
-  }
-  function preloadScene(id, urgent = false) {
-    if (readyScenes.has(id)) return Promise.resolve();
-    return Promise.all((sceneImages[id] || []).map(url => preloadImage(url, urgent)))
-      .then(() => { readyScenes.add(id); });
-  }
-  let homePreloadScheduled = false;
-  function preloadFromHome() {
-    if (homePreloadScheduled) return;
-    homePreloadScheduled = true;
-    preloadImage('assets/images/airport_home.webp', true).then(() => {
-      // Give HOME two paint opportunities before starting background downloads.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const groups = ['checkin', 'security', 'questions'].map(id => sceneImages[id]);
-        // Round-robin enqueueing gives all three games a download slot immediately.
-        for (let i = 0; i < Math.max(...groups.map(group => group.length)); i++) {
-          groups.forEach(group => { if (group[i]) preloadImage(group[i]).catch(() => {}); });
-        }
-        Promise.all(['checkin', 'security', 'questions'].map(id => preloadScene(id)))
-          .catch(() => { homePreloadScheduled = false; });
-      }));
-    }).catch(() => { homePreloadScheduled = false; });
-  }
   const screens = new Map();
   let cleanup;
   let navigationRequest = 0;
@@ -143,37 +47,21 @@
       function display() {
         if (request !== navigationRequest) return;
         if (typeof cleanup === 'function') cleanup();
+        shell.dataset.scene = id;
         cleanup = render(container);
         container.dataset.screen = id;
         if (focus) container.querySelector('h1')?.focus({ preventScroll: true });
-        if (id === 'home') preloadFromHome();
-        if (laterImages[id]) requestAnimationFrame(() => requestAnimationFrame(() => {
-          laterImages[id].forEach(url => preloadImage(url).catch(() => {}));
-        }));
+        app.resources.displayed(shell).then(() => { if (window.airportStartup) window.airportStartup.ready(); });
       }
-      // Debug entries still wait for the actual section they open.
-      const debugStep = id === 'questions' ? questionsDebugStep : 1;
-      const extraImages = id !== 'questions' ? []
-        : ['complete', 'boarding'].includes(debugStep) || Number(debugStep) >= 11 ? ['assets/images/airport_boarding_bg.webp']
-        : Number(debugStep) >= 6 ? ['assets/images/airport_shuttle.webp', 'assets/images/airport_shuttle_bus.webp']
-        : Number(debugStep) >= 3 ? ['assets/images/airport_exit.webp', 'assets/images/traveler_still_forward.webp', 'assets/images/traveler_walking_forward.gif'] : [];
-      if ((!sceneImages[id] || readyScenes.has(id)) && !extraImages.length) display();
-      else {
-        // Preserve the current rendered scene until every required image decodes.
-        // A newer navigation request supersedes an older pending transition.
-        let retryDelay = 1000;
-        function waitForImages() {
-          if (request !== navigationRequest) return;
-          Promise.all([preloadScene(id, true), ...extraImages.map(url => preloadImage(url, true))])
-            .then(display).catch(() => {
-              // Retain the chosen destination through transient load failures.
-              if (request !== navigationRequest) return;
-              setTimeout(waitForImages, retryDelay);
-              retryDelay = Math.min(retryDelay * 2, 10000);
-            });
-        }
-        waitForImages();
-      }
+      const backgrounds = {
+        home: 'assets/images/airport_home.webp',
+        checkin: 'assets/images/airport_checkin.webp?v=1e3a3443dc14',
+        security: 'assets/images/airport_security.webp',
+        questions: 'assets/images/airport_terminal.webp',
+        final: 'assets/images/airport_terminal.webp'
+      };
+      app.resources.guard('navigation-' + request, () => app.resources.load(backgrounds[id]),
+        () => request === navigationRequest).then(ok => { if (ok) display(); });
     }
   };
   app.router.register('home', app.ui.home);
@@ -215,5 +103,6 @@
     });
     app.ui.syncAudio(channel);
   });
+  if (window.airportStartup) window.airportStartup.ready();
   app.router.show(['checkin', 'checkin-last'].includes(securityDebug.get('debug')) ? 'checkin' : securityDebug.get('debug') === 'final' ? 'final' : questionsDebug ? 'questions' : ['security', 'security-last'].includes(securityDebug.get('debug')) ? 'security' : 'home', false);
 }(window.AirportRush));

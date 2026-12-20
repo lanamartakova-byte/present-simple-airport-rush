@@ -197,6 +197,10 @@
       lock(false);
       if (question.type === 'build') resetBuild(true);
       updateLives();
+      lock(true);
+      app.resources.displayed(container.closest('.app-shell')).then(ok => {
+        if (!ok || disposed) return;
+        lock(false);
       if (arriving) {
         // Stage 2 starts with an arrival, then its first task becomes available.
         form.hidden = true;
@@ -204,6 +208,7 @@
         drive(stops[0], 1800);
         later(() => { form.hidden = false; lock(false); if (focus) focusAttempt(); }, 1800);
       } else if (focus) focusAttempt();
+      });
     }
     function revealCompletion() {
       traveler.hidden = true;
