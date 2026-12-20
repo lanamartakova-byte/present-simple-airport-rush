@@ -120,8 +120,7 @@
         button.dataset.slot = slot;
         button.style.setProperty('--slot', slot);
         button.setAttribute('aria-label', questions[index].options[answerIndex]);
-        const image = document.createElement('img');
-        image.src = `assets/images/${asset}`;
+        const image = app.resources.artwork(`assets/images/${asset}`);
         image.alt = '';
         image.draggable = false;
         const label = document.createElement('span');
@@ -221,6 +220,7 @@
 
     options.addEventListener('click', answer);
     loadQuestion();
+    app.resources.preload(firstItems.map(asset => `assets/images/${asset}`));
     if (startStep === 'complete') {
       lock(true);
       options.replaceChildren();

@@ -102,8 +102,7 @@
         button.dataset.option = approvedIndex;
         button.setAttribute('aria-label', option);
         button.style.setProperty('--slot', optionIndex);
-        const img = document.createElement('img');
-        img.src = `assets/images/${asset}`;
+        const img = app.resources.artwork(`assets/images/${asset}`);
         img.alt = '';
         img.draggable = false;
         const label = document.createElement('span');
@@ -231,6 +230,7 @@
 
     baggage.addEventListener('click', answer);
     loadQuestion();
+    app.resources.preload([...firstItems, ...baggageItems, ...backpackItems].map(asset => `assets/images/${asset}`));
     if (debug.get('debug') === 'checkin' && debug.get('step') === 'complete') {
       lock(true);
       complete();

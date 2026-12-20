@@ -335,6 +335,11 @@
     build.addEventListener('dragover', dragOver);
     build.addEventListener('drop', drop);
     loadQuestion();
+    app.resources.preload([
+      'assets/images/airport_exit.webp', 'assets/images/traveler_still_forward.webp',
+      'assets/images/traveler_walking_forward.gif', 'assets/images/airport_shuttle.webp',
+      'assets/images/airport_shuttle_bus.webp', 'assets/images/airport_boarding_bg.webp'
+    ]);
     if (start === 'complete') { lock(true); revealCompletion(); }
     if (start === 'boarding') {
       lock(true);

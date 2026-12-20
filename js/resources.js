@@ -3,22 +3,34 @@
   const deadline = 12000;
   const cache = new Map();
   const queue = [];
+  const prepared = new Map();
   let active = 0;
+  const decodedElements = new WeakMap();
+  const canonical = url => new URL(url, document.baseURI || location.href).href;
   // Every slot settles exactly once, including a stalled decode or late load event.
   function image(picture, url, retry) {
-    return new Promise((resolve, reject) => {
+    const source = canonical(url);
+    const previous = decodedElements.get(picture);
+    if (previous && previous.source === source &&
+        (!previous.ready || (picture.complete && picture.naturalWidth))) return previous.promise;
+    const record = { source, ready: false };
+    const promise = new Promise((resolve, reject) => {
       let settled = false;
+      let decoding = false;
       const finish = error => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         picture.removeEventListener('load', loaded);
         picture.removeEventListener('error', failed);
-        error ? reject(error) : resolve();
+        if (error) { decodedElements.delete(picture); reject(error); }
+        else { record.ready = true; resolve(); }
       };
       const failed = () => finish(new Error('Artwork unavailable'));
       const loaded = () => {
         if (!picture.naturalWidth) return failed();
+        if (decoding || settled) return;
+        decoding = true;
         if (picture.decode) picture.decode().then(() => finish(), failed);
         else finish();
       };
@@ -29,19 +41,25 @@
       else if (!picture.getAttribute('src')) picture.src = url;
       if (picture.complete) loaded();
     });
+    record.promise = promise;
+    decodedElements.set(picture, record);
+    promise.catch(() => { if (decodedElements.get(picture) === record) decodedElements.delete(picture); });
+    return promise;
   }
   function pump() {
     while (active < 3 && queue.length) {
       const entry = queue.shift();
       active++;
-      image(new Image(), entry.url, false).then(entry.resolve, error => {
-        cache.delete(entry.url); entry.reject(error);
+      image(entry.picture, entry.url, false).then(entry.resolve, error => {
+        cache.delete(entry.url); prepared.delete(entry.url); entry.reject(error);
       }).finally(() => { active--; pump(); });
     }
   }
   function load(url) {
+    url = canonical(url);
     if (!cache.has(url)) {
-      const entry = { url };
+      const entry = { url, picture: new Image() };
+      prepared.set(url, entry.picture);
       const promise = new Promise((resolve, reject) => Object.assign(entry, { resolve, reject }));
       cache.set(url, promise); queue.push(entry); pump();
     }
@@ -49,6 +67,8 @@
   }
   const tasks = new Map();
   let panel;
+  let panelTimer;
+  const feedbackDelay = 750;
   document.addEventListener('keydown', event => {
     if (tasks.size && panel && !panel.contains(event.target)) {
       event.preventDefault(); event.stopPropagation();
@@ -57,7 +77,15 @@
     }
   }, true);
   function updatePanel() {
-    if (!tasks.size) { if (panel) panel.remove(); panel = null; return; }
+    clearTimeout(panelTimer);
+    const pending = Array.from(tasks.values());
+    const reportable = pending.some(task => task.failed || Date.now() - task.started >= feedbackDelay);
+    if (!reportable) {
+      if (panel) panel.remove(); panel = null;
+      if (pending.length) panelTimer = setTimeout(updatePanel,
+        Math.max(1, feedbackDelay - Math.max(...pending.map(task => Date.now() - task.started))));
+      return;
+    }
     if (!panel) {
       panel = document.createElement('div');
       panel.className = 'resource-recovery';
@@ -77,7 +105,7 @@
     const task = { failed: false };
     task.promise = new Promise(resolve => { task.resolve = resolve; });
     task.run = async function () {
-      task.failed = false; updatePanel();
+      task.failed = false; task.started = Date.now(); updatePanel();
       for (let attempt = 0; attempt < 2; attempt++) {
         if (!valid()) break;
         try {
@@ -101,13 +129,12 @@
     return true;
   }
   function displayed(root) {
-    const checked = new WeakSet();
     return guard(root, async retry => {
       const jobs = [];
       [root, ...root.querySelectorAll('*')].forEach(element => {
         if (!visible(element)) return;
-        if (element.tagName === 'IMG' && !checked.has(element)) {
-          jobs.push(image(element, element.getAttribute('src'), retry).then(() => checked.add(element)));
+        if (element.tagName === 'IMG') {
+          jobs.push(image(element, element.getAttribute('src'), retry));
         }
         const background = getComputedStyle(element).backgroundImage;
         const urls = background.matchAll(/url\(["']?([^"')]+)["']?\)/g);
@@ -116,5 +143,20 @@
       await Promise.all(jobs);
     }, () => root.isConnected);
   }
-  app.resources = { load, image, guard, displayed };
+  function artwork(url) {
+    const source = canonical(url);
+    load(source).catch(() => {});
+    // Reuse the decoded preload element itself, including on later rotations.
+    const ready = prepared.get(source);
+    const picture = ready && !ready.isConnected ? ready : new Image();
+    if (!picture.getAttribute('src')) picture.src = url;
+    return picture;
+  }
+  function preload(urls) {
+    // Warm only the chosen mini-game after its first task has had a chance to paint.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      Array.from(new Set(urls)).forEach(url => load(url).catch(() => {}));
+    }));
+  }
+  app.resources = { load, image, guard, displayed, preload, artwork };
 }(window.AirportRush));
